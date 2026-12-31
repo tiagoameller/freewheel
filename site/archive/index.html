@@ -10,7 +10,11 @@ title: Archive
 <h2>{{ year.name }}</h2>
 <div class="grid">
 {% for ride in year.items %}
-<a href="{{ ride.url | relative_url }}"><img loading="lazy" src="{{ ride.thumb | relative_url }}" alt="{{ ride.alt | default: '' | escape }}">
+<a href="{{ ride.url | relative_url }}">
+  <div class="photo-frame" style="--photo: url('{{ ride.thumb | relative_url }}')">
+    <img loading="lazy" src="{{ ride.thumb | relative_url }}" alt="{{ ride.alt | default: '' | escape }}"
+         onload="this.parentElement.classList.toggle('portrait', this.naturalHeight > this.naturalWidth)">
+  </div>
 <time datetime="{{ ride.taken }}">{{ ride.taken | date: "%d %b" }}</time> {{ ride.location | escape }}</a>
 {% endfor %}
 </div></section>

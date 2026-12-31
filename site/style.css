@@ -20,10 +20,33 @@ footer{color:#57655c;font-size:.78rem;margin:2.5rem 0 1rem;flex-wrap:wrap}
 footer a{text-decoration:underline}
 .years{justify-content:start;flex-wrap:wrap;margin:1.5rem 0}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,290px),1fr));gap:2rem 1rem;margin-bottom:3rem}
-.grid img{aspect-ratio:3/2;object-fit:cover;margin-bottom:.6rem}
+.grid .photo-frame{margin-bottom:.6rem}
+.grid img{aspect-ratio:3/2;object-fit:cover}
 .grid time{margin-right:.5rem}
 @media(max-width:640px){
 .brand{font-size:1.45rem}.brand svg{width:37px}
 nav,footer,.caption{gap:.9rem}nav{font-size:.85rem}
 .hero{height:auto;max-height:68svh}
+}
+
+.photo-frame {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.photo-frame.portrait::before {
+  content: "";
+  position: absolute;
+  inset: -35px;
+  background-image: var(--photo);
+  background-size: cover;
+  background-position: center;
+  filter: blur(25px) brightness(0.65);
+  z-index: -1;
+}
+
+.photo-frame.portrait img {
+  background: transparent;
+  object-fit: contain;
 }

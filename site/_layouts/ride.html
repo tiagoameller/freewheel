@@ -14,7 +14,11 @@ layout: default
 {% endfor %}
 <article>
 <a href="{{ ride.image | relative_url }}" aria-label="View larger photograph">
-<img class="hero" src="{{ ride.image | relative_url }}" alt="{{ ride.alt | default: ride.location | escape }}">
+<div class="photo-frame" style="--photo: url('{{ ride.image | relative_url }}')">
+  <img class="hero" src="{{ ride.image | relative_url }}"
+       alt="{{ ride.alt | default: ride.location | escape }}"
+       onload="this.parentElement.classList.toggle('portrait', this.naturalHeight > this.naturalWidth)">
+</div>
 </a>
 <div class="caption">
 <div><time datetime="{{ ride.taken }}">{{ ride.taken | date: "%d %B %Y" }}</time>
