@@ -79,3 +79,7 @@ git push
 ```
 
 Every push to main republishes the site. For a local production build run `bundle exec jekyll build`. Only `_site/` is deployed.
+
+## Photograph copyright
+
+© 2026 Tiago Ameller. All photographs reserved. Please contact me before reproducing them.
