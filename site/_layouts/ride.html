@@ -1,0 +1,32 @@
+---
+layout: default
+---
+{% assign rides = site.rides | sort: 'sort_key' | reverse %}
+{% assign ride = page %}
+{% if page.latest %}{% assign ride = rides.first %}{% endif %}
+{% if ride.image %}
+{% for item in rides %}
+  {% if item.url == ride.url %}
+    {% unless forloop.first %}{% assign i = forloop.index0 | minus: 1 %}{% assign newer = rides[i] %}{% endunless %}
+    {% assign older = rides[forloop.index] %}
+    {% break %}
+  {% endif %}
+{% endfor %}
+<article>
+<a href="{{ ride.image | relative_url }}" aria-label="View larger photograph">
+<img class="hero" src="{{ ride.image | relative_url }}" alt="{{ ride.alt | default: ride.location | escape }}">
+</a>
+<div class="caption">
+<div><time datetime="{{ ride.taken }}">{{ ride.taken | date: "%d %B %Y" }}</time>
+<h1><a href="{{ ride.url | relative_url }}">{{ ride.location | escape }}</a></h1></div>
+{% if ride.route %}<a class="route" href="{{ ride.route | escape }}">Route on Wikiloc ↗</a>{% endif %}
+</div>
+<nav class="pager" aria-label="Browse photos">
+<span>{% if older %}<a rel="prev" href="{{ older.url | relative_url }}">← Older</a>{% endif %}</span>
+<a href="{{ '/archive/' | relative_url }}#y{{ ride.year }}">All of {{ ride.year }}</a>
+<span>{% if newer %}<a rel="next" href="{{ newer.url | relative_url }}">Newer →</a>{% endif %}</span>
+</nav>
+</article>
+{% else %}
+<h1>The first ride is still to come.</h1>
+{% endif %}

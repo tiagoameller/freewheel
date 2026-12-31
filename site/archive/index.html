@@ -1,0 +1,17 @@
+---
+layout: default
+title: Archive
+---
+{% assign years = site.rides | sort: 'sort_key' | reverse | group_by: 'year' %}
+<h1>Ride archive</h1>
+<nav class="years">{% for year in years %}<a href="#y{{ year.name }}">{{ year.name }}</a>{% endfor %}</nav>
+{% for year in years %}
+<section id="y{{ year.name }}">
+<h2>{{ year.name }}</h2>
+<div class="grid">
+{% for ride in year.items %}
+<a href="{{ ride.url | relative_url }}"><img loading="lazy" src="{{ ride.thumb | relative_url }}" alt="{{ ride.alt | default: '' | escape }}">
+<time datetime="{{ ride.taken }}">{{ ride.taken | date: "%d %b" }}</time> {{ ride.location | escape }}</a>
+{% endfor %}
+</div></section>
+{% endfor %}

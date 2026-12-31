@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+mkdir -p .cache
+tmp=$(mktemp -d .cache/places.XXXXXX)
+trap 'rm -rf "$tmp"' EXIT
+curl -fLSs --retry 2 https://download.geonames.org/export/dump/cities1000.zip -o "$tmp/towns.zip"
+unzip -p "$tmp/towns.zip" cities1000.txt | cut -f2,5,6,9 > "$tmp/places"
+test -s "$tmp/places"
+mv "$tmp/places" .cache/places.tsv

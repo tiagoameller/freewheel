@@ -1,0 +1,15 @@
+title: Freewheel
+description: A cycling photo journal
+source: site
+destination: _site
+baseurl: ""
+collections:
+  rides:
+    output: true
+    permalink: /rides/:path/
+defaults:
+  - scope:
+      type: rides
+      path: ""
+    values:
+      layout: ride

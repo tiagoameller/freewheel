@@ -1,0 +1,10 @@
+/inbox/*
+!/inbox/.gitkeep
+/originals/
+/.cache/
+/.bundle/
+/vendor/
+_site/
+.jekyll-cache/
+.jekyll-metadata
+.DS_Store
