@@ -1,0 +1,183 @@
+#!/usr/bin/env ruby
+require "date"
+require "digest"
+require "fileutils"
+require "tmpdir"
+require "yaml"
+require_relative "../lib/ride_support"
+
+include RideSupport
+
+USAGE = <<~TEXT
+  Usage:
+    bin/ride create YYYY-MM-DD PICTURE [WIKILOC_URL]
+    bin/ride update YYYY-MM-DD [PICTURE] [WIKILOC_URL]
+    bin/ride delete YYYY-MM-DD
+TEXT
+
+def picture_path(path)
+  raise "Expected a regular picture file: #{path}" unless File.file?(path) && !File.symlink?(path)
+  File.expand_path(path)
+end
+
+def entry_for(day)
+  entries = Dir["site/_rides/#{day[0,4]}/#{day}-*.md"].sort
+  raise "No ride found for #{day}" if entries.empty?
+  raise "Multiple rides found for #{day}:\n#{entries.join("\n")}" if entries.size > 1
+  entries.first
+end
+
+def paths_for(entry)
+  key = entry.delete_prefix("site/_rides/").delete_suffix(".md")
+  [entry, "site/photos/#{key}.jpg", "site/photos/#{key}-small.jpg", "originals/#{key}"]
+end
+
+# Move existing destinations aside before installing replacements so errors can be rolled back.
+def replace_files(tmp, replacements, removals = [])
+  backups = []
+  installed = []
+  begin
+    (replacements.keys + removals).each_with_index do |dest, i|
+      next unless File.exist?(dest) || File.symlink?(dest)
+      backup = "#{tmp}/backup-#{i}"
+      File.rename(dest, backup)
+      backups << [backup, dest]
+    end
+    replacements.each do |dest, source|
+      FileUtils.mkdir_p(File.dirname(dest))
+      File.rename(source, dest)
+      installed << dest
+    end
+  rescue StandardError
+    installed.reverse_each { |path| FileUtils.remove_entry(path) }
+    backups.reverse_each { |backup, dest| File.rename(backup, dest) }
+    raise
+  end
+end
+
+def update_route(entry, url)
+  content = File.read(entry)
+  match = /\A---[ \t]*\r?\n(.*?)^---[ \t]*\r?\n/m.match(content)
+  raise "Invalid front matter in #{entry}" unless match
+  front = match[1]
+  data = YAML.safe_load(front, permitted_classes: [Date, Time])
+  raise "Invalid front matter in #{entry}" unless data.is_a?(Hash)
+  document = Psych.parse(front)
+  mapping = document&.root
+  raise "Invalid front matter in #{entry}" unless mapping.is_a?(Psych::Nodes::Mapping)
+  routes = mapping.children.each_slice(2).select { |key, _| key.value == "route" }
+  raise "Multiple route fields in #{entry}" if routes.size > 1
+  lines = front.lines
+  if routes.empty?
+    lines << "\n" unless front.empty? || front.end_with?("\n")
+    lines << "route: #{JSON.generate(url)}\n"
+  else
+    key, value = routes.first
+    raise "Unsupported route field in #{entry}" unless key.start_line == value.start_line &&
+      value.start_line == value.end_line
+    lines[key.start_line] = "route: #{JSON.generate(url)}\n"
+  end
+  content[0...match.begin(1)] + lines.join + content[match.end(1)..]
+end
+
+def create_ride(day, photo, url)
+  raise "A ride already exists for #{day}" unless Dir["site/_rides/#{day[0,4]}/#{day}-*.md"].empty?
+  id = Digest::SHA256.file(photo).hexdigest[0,16]
+  raise "Already imported" if Dir["site/_rides/*/*-#{id}.md"].any?
+  tags = photo_tags(photo)
+  place = location(tags)
+  stamp = tags["DateTimeOriginal"] || tags["CreateDate"]
+  time = stamp.to_s.match?(/\A\d{4}:\d{2}:\d{2} \d{2}:\d{2}:\d{2}/) ? stamp[11,8] : "00:00:00"
+  key = "#{day[0,4]}/#{day}-#{id}"
+  entry, image, thumb, archive = paths_for("site/_rides/#{key}.md")
+  raise "Destination exists" if [entry, image, thumb, archive].any? { |p| File.exist?(p) || File.symlink?(p) }
+  data = {"taken"=>day, "sort_key"=>"#{day.tr('-', ':')} #{time}-#{id}", "year"=>day[0,4],
+          "location"=>place, "image"=>"/#{image.delete_prefix('site/')}",
+          "thumb"=>"/#{thumb.delete_prefix('site/')}", "route"=>url}.compact
+  Dir.mktmpdir("ride-", ".cache") do |tmp|
+    resize_photo(photo, tmp)
+    File.write("#{tmp}/entry.md", YAML.dump(data) + "---\n")
+    Dir.mkdir("#{tmp}/archive")
+    FileUtils.cp(photo, "#{tmp}/archive/#{File.basename(photo)}")
+    replace_files(tmp, {entry=>"#{tmp}/entry.md", image=>"#{tmp}/full.jpg",
+                        thumb=>"#{tmp}/small.jpg", archive=>"#{tmp}/archive"})
+  end
+  puts "#{day}  #{place}  #{entry}"
+end
+
+def update_ride(day, photo, url)
+  entry, image, thumb, archive = paths_for(entry_for(day))
+  raise "Provide a picture or Wikiloc URL to update" unless photo || url
+  Dir.mktmpdir("ride-", ".cache") do |tmp|
+    replacements = {}
+    if photo
+      resize_photo(photo, tmp)
+      replacements[image] = "#{tmp}/full.jpg"
+      replacements[thumb] = "#{tmp}/small.jpg"
+      raise "Invalid original archive: #{archive}" if File.symlink?(archive) || (File.exist?(archive) && !File.directory?(archive))
+      Dir.mkdir("#{tmp}/archive")
+      FileUtils.cp_r("#{archive}/.", "#{tmp}/archive") if File.directory?(archive)
+      name = "#{Digest::SHA256.file(photo).hexdigest[0,16]}-#{File.basename(photo)}"
+      archived_photo = "#{tmp}/archive/#{name}"
+      raise "Invalid archived picture: #{archived_photo}" if File.symlink?(archived_photo) ||
+        (File.exist?(archived_photo) && !File.file?(archived_photo))
+      FileUtils.cp(photo, archived_photo)
+      replacements[archive] = "#{tmp}/archive"
+    end
+    if url
+      File.write("#{tmp}/entry.md", update_route(entry, url))
+      replacements[entry] = "#{tmp}/entry.md"
+    end
+    replace_files(tmp, replacements)
+  end
+  puts "Updated #{entry}"
+end
+
+def delete_ride(day)
+  entry, image, thumb, archive = paths_for(entry_for(day))
+  Dir.mktmpdir("ride-", ".cache") do |tmp|
+    replace_files(tmp, {}, [entry, image, thumb, archive])
+  end
+  puts "Deleted #{entry}"
+end
+
+begin
+  action, day, *args = ARGV
+  raise USAGE unless %w[create update delete].include?(action) && day
+  begin
+    valid_day = day.match?(/\A\d{4}-\d{2}-\d{2}\z/) && Date.iso8601(day).iso8601 == day
+  rescue Date::Error
+    valid_day = false
+  end
+  raise "Expected date in YYYY-MM-DD format" unless valid_day
+  photo = url = nil
+  case action
+  when "create"
+    raise USAGE unless (1..2).cover?(args.size)
+    photo = picture_path(args[0])
+    url = validate_url(args[1]) if args[1]
+  when "update"
+    raise USAGE unless (1..2).cover?(args.size)
+    if args.size == 1 && args[0].match?(/\A[a-z][a-z0-9+.-]*:\/\//i)
+      url = validate_url(args[0])
+    else
+      photo = picture_path(args[0])
+      url = validate_url(args[1]) if args[1]
+    end
+  when "delete"
+    raise USAGE unless args.empty?
+  end
+  Dir.chdir File.expand_path("..", __dir__)
+  FileUtils.mkdir_p(".cache")
+  File.open(".cache/import.lock", "w") do |lock|
+    raise "Another import or ride operation is running" unless lock.flock(File::LOCK_EX | File::LOCK_NB)
+    case action
+    when "create" then create_ride(day, photo, url)
+    when "update" then update_ride(day, photo, url)
+    when "delete" then delete_ride(day)
+    end
+  end
+rescue StandardError => e
+  $stderr.puts e.message
+  exit 1
+end

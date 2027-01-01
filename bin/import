@@ -1,44 +1,17 @@
 #!/usr/bin/env ruby
-require "json"
 require "date"
-require "uri"
 require "digest"
-require "open3"
 require "fileutils"
 require "tmpdir"
 require "yaml"
+require_relative "../lib/ride_support"
+
+include RideSupport
 
 Dir.chdir File.expand_path("..", __dir__)
 FileUtils.mkdir_p(".cache")
 LOCK = File.open(".cache/import.lock", "w")
 abort "Another import is running" unless LOCK.flock(File::LOCK_EX | File::LOCK_NB)
-
-def run(*args)
-  out, err, status = Open3.capture3(*args)
-  raise err.strip unless status.success?
-  out
-end
-
-def position(lat, lon)
-  a, b = [lat, lon].map { |v| v * Math::PI / 180 }
-  [Math.cos(a)*Math.cos(b), Math.cos(a)*Math.sin(b), Math.sin(a)]
-end
-
-def location(tags)
-  city = [tags["City"], tags["Sub-location"], tags["LocationName"]].find { |v| !v.to_s.strip.empty? }
-  return [city, tags["Country"]].compact.uniq.join(", ") if city
-  lat, lon = tags.values_at("GPSLatitude", "GPSLongitude")
-  raise "Missing city or GPS" unless (-90..90).cover?(lat) && (-180..180).cover?(lon)
-  raise "Run bin/places first" unless File.exist?(".cache/places.tsv")
-  @places ||= File.foreach(".cache/places.tsv").map do |line|
-    name, a, b, country = line.chomp.split("\t")
-    [*position(Float(a), Float(b)), "#{name}, #{country}"]
-  end
-  x,y,z = position(lat,lon)
-  nearest = @places.max_by { |a,b,c,_| a*x + b*y + c*z }
-  raise "Empty gazetteer" unless nearest
-  "Near #{nearest.last}"
-end
 
 def import(photo)
   stem = photo.sub(/\.[^.]+\z/, "")
@@ -48,14 +21,11 @@ def import(photo)
     raise "Ambiguous sidecar" if @photos.count { |p| p.sub(/\.[^.]+\z/, "") == stem } > 1
     raise "Invalid sidecar" unless File.file?(link) && !File.symlink?(link)
     url = File.read(link, encoding: "bom|utf-8").strip
-    uri = URI.parse(url)
-    raise "Expected a Wikiloc HTTPS URL" unless uri.is_a?(URI::HTTPS) && !uri.userinfo &&
-      uri.host.to_s.match?(/\A(?:[a-z0-9-]+\.)*wikiloc\.com\z/i) && uri.path.size > 1
+    validate_url(url)
   end
   id = Digest::SHA256.file(photo).hexdigest[0,16]
   raise "Already imported" if Dir["site/_rides/*/*-#{id}.md"].any?
-  tags = JSON.parse(run("exiftool","-j","-n","-DateTimeOriginal","-CreateDate","-GPSLatitude",
-    "-GPSLongitude","-City","-Country","-Sub-location","-LocationName",photo)).first
+  tags = photo_tags(photo)
   stamp = tags["DateTimeOriginal"] || tags.fetch("CreateDate") { raise "Missing capture date" }
   day = Date.strptime(stamp[0,10], "%Y:%m:%d").iso8601
   place = location(tags)
@@ -70,10 +40,7 @@ def import(photo)
           "location"=>place, "image"=>"/#{image.delete_prefix('site/')}",
           "thumb"=>"/#{thumb.delete_prefix('site/')}", "route"=>url}.compact
   Dir.mktmpdir("ride-", ".cache") do |tmp|
-    full = "#{tmp}/full.jpg"
-    run("convert","#{photo}[0]","-auto-orient","-colorspace","sRGB","-resize","2560x2560>",
-        "-strip","-quality","88",full)
-    run("convert",full,"-resize","640x640>","-strip","-quality","82","#{tmp}/small.jpg")
+    resize_photo(photo, tmp)
     File.write("#{tmp}/entry.md", YAML.dump(data) + "---\n")
     moved = []
     written = []
@@ -106,7 +73,7 @@ failed = false
     raise "Expected a regular file" unless File.file?(photo) && !File.symlink?(photo)
     import(photo)
   rescue StandardError => e
-    warn "#{photo}: #{e.message}"
+    $stderr.puts "#{photo}: #{e.message}"
     failed = true
   end
 end
