@@ -1,4 +1,15 @@
 ---
-layout: ride
-latest: true
+layout: default
 ---
+{% if site.rides.size > 0 %}
+<script>
+  const rides = [{% for ride in site.rides %}{{ ride.url | relative_url | jsonify }},{% endfor %}];
+  // Don't repeat the ride the visitor just came from
+  const others = rides.filter(url => !document.referrer.endsWith(url));
+  const pool = others.length ? others : rides;
+  location.replace(pool[Math.floor(Math.random() * pool.length)]);
+</script>
+<noscript><p><a href="{{ '/latest/' | relative_url }}">See the latest ride</a></p></noscript>
+{% else %}
+<h1>The first ride is still to come.</h1>
+{% endif %}

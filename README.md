@@ -1,6 +1,6 @@
 # Freewheel
 
-An English cycling photoblog built with Jekyll 4.4. The homepage shows the latest ride. Each photo has its own permanent page with a full-size web view, date, place, optional Wikiloc link and chronological navigation. The archive groups thumbnails by year. Change the name and subtitle in `_config.yml`.
+An English cycling photoblog built with Jekyll 4.4. The homepage opens a random ride (this needs JavaScript), and the menu also links to the latest ride and the archive. Each photo has its own permanent page with a full-size web view, date, place, optional Wikiloc link and chronological navigation. The archive groups thumbnails by year. Change the name and subtitle in `_config.yml`.
 
 ## First run on Linux Mint or Ubuntu
 
