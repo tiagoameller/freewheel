@@ -13,7 +13,7 @@ FileUtils.mkdir_p(".cache")
 LOCK = File.open(".cache/import.lock", "w")
 abort "Another import is running" unless LOCK.flock(File::LOCK_EX | File::LOCK_NB)
 
-def import(photo)
+def import(photo, tags, stamp, day)
   stem = photo.sub(/\.[^.]+\z/, "")
   links = Dir.children("inbox").map { |n| "inbox/#{n}" }.select { |p| p.sub(/\.txt\z/i,"") == stem && p.match?(/\.txt\z/i) }
   raise "More than one route file" if links.size > 1
@@ -25,9 +25,7 @@ def import(photo)
   end
   id = Digest::SHA256.file(photo).hexdigest[0,16]
   raise "Already imported" if Dir["site/_rides/*/*-#{id}.md"].any?
-  tags = photo_tags(photo)
-  stamp = tags["DateTimeOriginal"] || tags.fetch("CreateDate") { raise "Missing capture date" }
-  day = Date.strptime(stamp[0,10], "%Y:%m:%d").iso8601
+  raise "A ride already exists for #{day}" unless Dir["site/_rides/#{day[0,4]}/#{day}-*.md"].empty?
   place = location(tags)
   key = "#{day[0,4]}/#{day}-#{id}"
   archive = "originals/#{key}"
@@ -68,10 +66,25 @@ end
 
 @photos = Dir.children("inbox").sort.grep(/\.(jpe?g|webp|heic|png|tiff?)\z/i).map { |n| "inbox/#{n}" }
 failed = false
+metadata = {}
+photos_by_day = Hash.new { |hash, day| hash[day] = [] }
 @photos.each do |photo|
   begin
     raise "Expected a regular file" unless File.file?(photo) && !File.symlink?(photo)
-    import(photo)
+    tags = photo_tags(photo)
+    stamp = tags["DateTimeOriginal"] || tags.fetch("CreateDate") { raise "Missing capture date" }
+    day = Date.strptime(stamp[0,10], "%Y:%m:%d").iso8601
+    metadata[photo] = [tags, stamp, day]
+    photos_by_day[day] << photo
+  rescue StandardError => e
+    $stderr.puts "#{photo}: #{e.message}"
+    failed = true
+  end
+end
+metadata.each do |photo, (tags, stamp, day)|
+  begin
+    raise "Multiple pictures in inbox for #{day}: #{photos_by_day[day].join(', ')}" if photos_by_day[day].size > 1
+    import(photo, tags, stamp, day)
   rescue StandardError => e
     $stderr.puts "#{photo}: #{e.message}"
     failed = true

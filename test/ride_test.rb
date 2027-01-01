@@ -139,4 +139,42 @@ class RideTest < Minitest::Test
     refute File.exist?("#{@root}/inbox/photo.jpg")
     assert File.exist?(Dir["#{@root}/originals/*/*/photo.jpg"].first)
   end
+
+  def test_import_rejects_all_photos_sharing_a_date_but_imports_other_dates
+    [[@photo, "2026:04:02 12:00:00"], [@replacement, "2026:04:02 13:00:00"]].each do |photo, stamp|
+      _, err, status = Open3.capture3("exiftool", "-overwrite_original", "-DateTimeOriginal=#{stamp}", photo)
+      assert status.success?, err
+    end
+    another = make_photo("third.jpg", "green")
+    _, err, status = Open3.capture3("exiftool", "-overwrite_original",
+      "-CreateDate=2026:04:03 12:00:00", another)
+    assert status.success?, err
+    [@photo, @replacement, another].each { |photo| FileUtils.cp(photo, "#{@root}/inbox/") }
+    File.write("#{@root}/inbox/first.txt", "https://wikiloc.com/trail/1\n")
+
+    _, err, status = Open3.capture3("ruby", "#{@root}/bin/import", chdir: @root)
+    refute status.success?
+    assert_match(/Multiple pictures in inbox for 2026-04-02/, err)
+    assert File.exist?("#{@root}/inbox/first.jpg")
+    assert File.exist?("#{@root}/inbox/second.jpg")
+    assert File.exist?("#{@root}/inbox/first.txt")
+    refute File.exist?("#{@root}/inbox/third.jpg")
+    assert_equal ["2026-04-03"], Dir["#{@root}/site/_rides/*/*.md"].map { |path| YAML.safe_load_file(path)["taken"] }
+  end
+
+  def test_import_rejects_date_with_existing_ride
+    assert_success("create", "2026-04-02", "first.jpg")
+    before = File.binread(entry)
+    _, err, status = Open3.capture3("exiftool", "-overwrite_original",
+      "-DateTimeOriginal=2026:04:02 13:00:00", @replacement)
+    assert status.success?, err
+    FileUtils.cp(@replacement, "#{@root}/inbox/second.jpg")
+
+    _, err, status = Open3.capture3("ruby", "#{@root}/bin/import", chdir: @root)
+    refute status.success?
+    assert_match(/ride already exists for 2026-04-02/, err)
+    assert File.exist?("#{@root}/inbox/second.jpg")
+    assert_equal before, File.binread(entry)
+    assert_equal 1, Dir["#{@root}/site/_rides/*/*.md"].size
+  end
 end
