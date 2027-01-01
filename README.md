@@ -17,6 +17,20 @@ The last command downloads the [GeoNames cities1000 dataset](https://download.ge
 
 ## Add a ride
 
+Use the direct CLI to manage a ride by date:
+
+```sh
+bin/ride create 2026-05-12 /path/to/photo.jpg https://www.wikiloc.com/trails/example
+bin/ride update 2026-05-12 /path/to/new-photo.jpg
+bin/ride update 2026-05-12 https://www.wikiloc.com/trails/example
+bin/ride update 2026-05-12 /path/to/new-photo.jpg https://www.wikiloc.com/trails/example
+bin/ride delete 2026-05-12
+```
+
+The route is optional on creation. On update, omitted values remain unchanged; updating a picture preserves the entry's location, date, sort order, and permanent URL. Pictures are copied, not moved, and replacements are also archived. Creation uses the supplied date rather than the photo's capture date, and needs city/place tags or GPS to determine the location. The capture time is used for sorting when available, otherwise midnight is used. A date must not already have a ride when creating one. If existing imports have multiple rides on a date, update and delete refuse to choose one and list the matching files. Deleting a ride also deletes its archived originals, if present. Back up `originals/` separately.
+
+Alternatively, import a batch from the inbox:
+
 1. Copy your original to `inbox/`, for example `inbox/Tramuntana.jpg`. For a route, add `inbox/Tramuntana.txt` containing just the full HTTPS Wikiloc route URL. Match the filename stem exactly. Use a distinct stem for each photo.
 2. Run `bin/preview` and open [localhost:4000](http://localhost:4000). Stop with Ctrl+C. Run it again for a new batch. To import without starting a server, run `bin/import`. To preview already imported photos while resolving errors, run `bundle exec jekyll serve`.
 3. Check each label and link. You can edit the location in the generated file under `site/_rides/YYYY/` and add a descriptive field such as `alt: "Gravel road through olive trees"` between the two lines of dashes. To add a route later, insert a quoted `route` field here. Only use trusted HTTPS links.
@@ -30,7 +44,7 @@ Duplicate files, missing metadata, invalid links and conversion failures leave t
 exiftool -DateTimeOriginal='2026:05:12 15:30:00' -XMP:City='Maó' inbox/Tramuntana.jpg
 ```
 
-ExifTool keeps a backup with suffix _original. Move that backup somewhere safe. The importer ignores unrelated files and standalone text files. A changed image has a different fingerprint. To remove an entry, delete its Markdown file and the two matching JPEGs under site/photos, then commit the deletions.
+ExifTool keeps a backup with suffix _original. Move that backup somewhere safe. The importer ignores unrelated files and standalone text files. A changed image has a different fingerprint.
 
 ## First deployment
 
@@ -40,7 +54,7 @@ ExifTool keeps a backup with suffix _original. Move that backup somewhere safe. 
 
 ```sh
 git init -b main
-git add .github .gitignore Gemfile Gemfile.lock README.md _config.yml bin site inbox/.gitkeep
+git add .github .gitignore Gemfile Gemfile.lock README.md _config.yml bin lib site inbox/.gitkeep
 git diff --cached --stat
 git commit -m "Start cycling photoblog"
 git remote add origin git@github.com:YOUR-USERNAME/freewheel.git
