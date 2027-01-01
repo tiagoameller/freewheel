@@ -38,7 +38,7 @@ Alternatively, import a batch from the inbox:
 
 JPEG is recommended. PNG, TIFF, WebP and HEIC depend on your ImageMagick codecs. The importer reads DateTimeOriginal or CreateDate in camera time, prefers embedded city/place tags and otherwise labels the nearest GeoNames town by GPS. The nearest town can be across a border. No coordinates are included in the entry. Web copies are auto-oriented, resized and stripped of metadata.
 
-Duplicate files, missing metadata, invalid links and conversion failures leave the affected input in place. Other valid photos can still import. Resolve errors before rerunning. For missing metadata, use a copy and fill in known facts, for example:
+Duplicate files, missing metadata, invalid links and conversion failures leave the affected input in place. The importer also rejects photos whose capture date already has a ride, or is shared by another picture in the inbox; all pictures with a shared date remain in the inbox. Other valid photos can still import. Resolve errors before rerunning. For missing metadata, use a copy and fill in known facts, for example:
 
 ```sh
 exiftool -DateTimeOriginal='2026:05:12 15:30:00' -XMP:City='Maó' inbox/Tramuntana.jpg
